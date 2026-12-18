@@ -1,0 +1,24 @@
+{
+  "name": "ctxslim",
+  "version": "0.1.0",
+  "description": "Zero-dependency TypeScript CLI that packs local repositories into token-budgeted LLM context using pluggable language pruners.",
+  "type": "module",
+  "main": "./dist/src/core/engine.js",
+  "types": "./dist/src/core/engine.d.ts",
+  "bin": {
+    "ctxslim": "./dist/src/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test dist/tests/*.test.js",
+    "lint": "tsc --noEmit"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  }
+}
