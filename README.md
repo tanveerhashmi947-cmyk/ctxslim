@@ -11,7 +11,7 @@ ctxslim is a zero-dependency TypeScript CLI that packs local repositories into t
 flowchart LR
     A["CLI: path and flags"] --> B["Walk and filter repository files"]
     B --> C["Apply matching pruners in order"]
-    C --> D["Estimate file-content tokens and skip files that do not fit"]
+    C --> D["Estimate full output (with headers) and skip files that do not fit"]
     D --> E["Packed context to stdout"]
     D --> F["Optional stats to stderr"]
 ```
@@ -24,16 +24,18 @@ With Node.js 20 or newer, clone the repo and run from its root:
 npm install && npm run build && node dist/src/cli.js . --max-tokens 16000 --stats
 ```
 
-Replace `.` with the path to the repository you want to pack. Token counts are estimates (roughly one token per four characters); the budget covers file contents, not the printed file headers. ctxslim does not read `.gitignore`: pack only trusted directories and review the output for secrets before sharing it.
+Replace `.` with the path to the repository you want to pack. Token counts are estimates (roughly one token per four characters); the budget includes file headers and separators. Common sensitive files (such as `.env`, `.env.*`, `.npmrc` and private key files) are excluded even with `--no-prune`. ctxslim does not apply arbitrary `.gitignore` rules or inspect files for secrets, so pack only trusted directories and review the output before sharing.
 
 ## CLI flags
 
 | Flag | Description |
 | --- | --- |
-| `--max-tokens <n>`, `-t <n>` | Set the estimated file-content token budget. Defaults to `32000`. |
+| `--max-tokens <n>`, `-t <n>` | Set the estimated output token budget. Defaults to `32000`. |
 | `--no-prune` | Skip the built-in pruner; the budget still applies. |
 | `--stats`, `-s` | Print file counts, estimated tokens, character savings, and budget skips to stderr. |
 | `--help`, `-h` | Print usage and exit. |
+
+The bundled TypeScript/JavaScript pruner folds straightforward multiline function bodies. It leaves files unchanged when it cannot safely distinguish literals from code, including JSX/TSX files.
 
 ## Add Your Own Plugin (<50 lines)
 

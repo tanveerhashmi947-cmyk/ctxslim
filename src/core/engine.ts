@@ -13,8 +13,27 @@ const DEFAULT_IGNORE = new Set([
   ".venv",
 ]);
 
+const SENSITIVE_NAMES = new Set([
+  ".env", ".envrc", ".dev.vars", ".npmrc", ".netrc", ".pypirc",
+  "credentials.json", "service-account.json", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
+]);
+
+function isSensitiveFile(name: string): boolean {
+  const lower = name.toLowerCase();
+  return SENSITIVE_NAMES.has(lower) || lower.startsWith(".env.") ||
+    lower.startsWith(".dev.vars.") || /\.(?:pem|key|p12|pfx)$/.test(lower);
+}
+
+export function formatPackedFile(file: PackedFile): string {
+  return `=== FILE: ${file.relativePath} (${file.estimatedTokens} tok) ===\n${file.content}\n\n`;
+}
+
 export function estimateTokens(text: string): number {
-  return Math.ceil(text.length / 4);
+  return estimateTokensForLength(text.length);
+}
+
+function estimateTokensForLength(length: number): number {
+  return Math.ceil(length / 4);
 }
 
 async function walkFiles(dir: string, ignore: Set<string>): Promise<string[]> {
@@ -27,7 +46,7 @@ async function walkFiles(dir: string, ignore: Set<string>): Promise<string[]> {
 
     if (entry.isDirectory()) {
       results.push(...(await walkFiles(fullPath, ignore)));
-    } else if (entry.isFile()) {
+    } else if (entry.isFile() && !isSensitiveFile(entry.name)) {
       const info = await stat(fullPath);
       if (info.size <= 512 * 1024) {
         results.push(fullPath);
@@ -44,7 +63,7 @@ export async function packRepository(options: PackOptions): Promise<PackResult> 
 
   const packed: PackedFile[] = [];
   const skippedByBudget: string[] = [];
-  let totalTokens = 0;
+  let outputChars = 0;
   let totalOriginalChars = 0;
   let totalPackedChars = 0;
 
@@ -68,23 +87,24 @@ export async function packRepository(options: PackOptions): Promise<PackResult> 
     const relativePath = path.relative(options.rootDir, fullPath);
     const fileTokens = estimateTokens(transformed);
 
-    if (totalTokens + fileTokens > options.maxTokens) {
-      skippedByBudget.push(relativePath);
-      continue;
-    }
-
-    totalTokens += fileTokens;
-    totalOriginalChars += raw.length;
-    totalPackedChars += transformed.length;
-
-    packed.push({
+    const file: PackedFile = {
       relativePath,
       originalChars: raw.length,
       packedChars: transformed.length,
       estimatedTokens: fileTokens,
       appliedPlugins,
       content: transformed,
-    });
+    };
+    const nextOutputChars = outputChars + formatPackedFile(file).length;
+    if (estimateTokensForLength(nextOutputChars) > options.maxTokens) {
+      skippedByBudget.push(relativePath);
+      continue;
+    }
+
+    outputChars = nextOutputChars;
+    totalOriginalChars += raw.length;
+    totalPackedChars += transformed.length;
+    packed.push(file);
   }
 
   const savedPercent =
@@ -92,5 +112,5 @@ export async function packRepository(options: PackOptions): Promise<PackResult> 
       ? 0
       : Math.max(0, Math.round(((totalOriginalChars - totalPackedChars) / totalOriginalChars) * 100));
 
-  return { files: packed, totalTokens, skippedByBudget, savedPercent };
+  return { files: packed, totalTokens: estimateTokensForLength(outputChars), skippedByBudget, savedPercent };
 }

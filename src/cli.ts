@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
-import { packRepository } from "./core/engine.js";
+import { formatPackedFile, packRepository } from "./core/engine.js";
 import { typescriptSignaturesPlugin } from "./plugins/typescript-signatures.js";
 
 async function main(): Promise<void> {
@@ -22,8 +22,9 @@ async function main(): Promise<void> {
   }
 
   const rootDir = positionals[0] ?? ".";
-  const maxTokens = Number.parseInt(values["max-tokens"] ?? "32000", 10);
-  if (Number.isNaN(maxTokens) || maxTokens <= 0) {
+  const rawMaxTokens = values["max-tokens"] ?? "32000";
+  const maxTokens = Number(rawMaxTokens);
+  if (!/^[0-9]+$/.test(rawMaxTokens) || !Number.isSafeInteger(maxTokens) || maxTokens <= 0) {
     process.stderr.write("Error: --max-tokens must be a positive integer.\n");
     process.exitCode = 1;
     return;
@@ -33,8 +34,7 @@ async function main(): Promise<void> {
   const result = await packRepository({ rootDir, maxTokens, plugins });
 
   for (const file of result.files) {
-    process.stdout.write(`=== FILE: ${file.relativePath} (${file.estimatedTokens} tok) ===\n`);
-    process.stdout.write(`${file.content}\n\n`);
+    process.stdout.write(formatPackedFile(file));
   }
 
   if (values.stats) {
